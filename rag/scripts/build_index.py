@@ -56,7 +56,7 @@ CHUNK_OVERLAP = 60       # words of overlap between consecutive chunks
 REQUEST_DELAY = 2.0      # seconds between embedding calls — free tier is rate-limited per minute
 MAX_RETRIES = 5          # on 429, retry with growing backoff instead of giving up
 
-
+# Split a text into overlapping chunks of a specified size.
 def chunk_text(text: str, chunk_size: int = CHUNK_SIZE, overlap: int = CHUNK_OVERLAP):
     words = text.split()
     if not words:
@@ -71,7 +71,7 @@ def chunk_text(text: str, chunk_size: int = CHUNK_SIZE, overlap: int = CHUNK_OVE
             break
     return chunks
 
-
+# Load the existing index from the JSON file.
 def load_existing_index():
     """Returns {id: record} for chunks already embedded in a previous run."""
     if not os.path.exists(INDEX_PATH):
@@ -83,7 +83,7 @@ def load_existing_index():
     except Exception:
         return {}
 
-
+# Embed a text chunk with retry logic for rate limits.and return the embedding vector as a list of floats.
 def embed_with_retry(text: str):
     delay = 20  # seconds — free tier quota windows are typically per-minute
     for attempt in range(1, MAX_RETRIES + 1):
@@ -106,7 +106,7 @@ def embed_with_retry(text: str):
                 continue
             raise
 
-
+# Main entry point for the script.and build the knowledge index from .txt files in the knowledge_base directory.
 def main():
     files = sorted(glob.glob(os.path.join(KB_DIR, "*.txt")))
     if not files:

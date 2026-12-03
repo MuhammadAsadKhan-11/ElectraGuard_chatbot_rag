@@ -48,14 +48,14 @@ reply_cache: "OrderedDict[str, dict]" = OrderedDict()
 embed_cache: "OrderedDict[str, list[float]]" = OrderedDict()
 hits: dict[str, deque] = defaultdict(deque)
 
-
+# Implement an LRU (Least Recently Used) cache.
 def lru_set(cache: OrderedDict, key, value):
     cache[key] = value
     cache.move_to_end(key)
     while len(cache) > CACHE_MAX:
         cache.popitem(last=False)
 
-
+# Keep the keepalive loop running in the background.
 async def keepalive_loop(client: httpx.AsyncClient):
     while True:
         await asyncio.sleep(10 * 60)
@@ -65,7 +65,7 @@ async def keepalive_loop(client: httpx.AsyncClient):
         except Exception as e:
             log.error("Keep-alive error: %s", e)
 
-
+#handle the lifespan of the FastAPI app, loading the knowledge base and starting the keepalive loop.
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     kb.load()
@@ -91,7 +91,7 @@ def client_ip(request: Request) -> str:
     fwd = request.headers.get("x-forwarded-for")  # behind Render's proxy
     return fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "unknown")
 
-
+# Check if the client has exceeded the rate limit. If so, raise an HTTPException with status 429 (Too Many Requests).
 def check_rate_limit(request: Request):
     ip, now = client_ip(request), time.time()
     q = hits[ip]
@@ -102,6 +102,8 @@ def check_rate_limit(request: Request):
     q.append(now)
 
 
+
+# Read the message from the request body, handling both JSON and urlencoded formats.
 async def read_message(request: Request):
     """Accepts JSON or urlencoded bodies, like express.json() + express.urlencoded()."""
     ctype = request.headers.get("content-type", "")
@@ -114,12 +116,12 @@ async def read_message(request: Request):
         body = {}
     return body.get("message") if isinstance(body, dict) else None
 
-
+# Post to the Gemini API, raising GeminiError on non-200 responses and returning the JSON response on success.
 @app.api_route("/", methods=["GET", "HEAD"])
 async def root():
     return PlainTextResponse("Gemini + RAG backend is running 🚀")
 
-    
+ # Handle the chat endpoint.
 @app.post("/chat")
 async def chat(request: Request):
     check_rate_limit(request)

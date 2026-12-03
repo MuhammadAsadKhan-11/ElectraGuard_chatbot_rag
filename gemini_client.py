@@ -1,6 +1,6 @@
 """Thin async Gemini REST client with quota-aware error handling."""
 import os
-import re
+import re #regex for parsing retry-after durations
 import time
 import asyncio
 import logging
@@ -21,7 +21,7 @@ _no_thinking: set[str] = set()
 # model -> unix time until which we skip it (set when its quota is exhausted)
 _cooldown: dict[str, float] = {}
 
-
+#seconds until which we skip each model (set when its quota is exhausted)
 class GeminiError(Exception):
     def __init__(self, status: int, message: str, retry_after: float | None = None):
         super().__init__(message)
@@ -29,7 +29,7 @@ class GeminiError(Exception):
         self.message = message
         self.retry_after = retry_after
 
-
+# Parse a duration string like '19h15m44.23s' or '34s' or '1m2s' into seconds. and return it as a float. Return None if the string is invalid or empty.
 def parse_duration(text: str) -> float | None:
     """'19h15m44.23s' / '34s' / '1m2s' -> seconds."""
     m = re.fullmatch(r"\s*(?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?\s*", text or "")
@@ -38,7 +38,7 @@ def parse_duration(text: str) -> float | None:
     h, mi, s = m.groups()
     return int(h or 0) * 3600 + int(mi or 0) * 60 + float(s or 0)
 
-
+# Extract the retry-after duration from a Gemini error response. and return it in seconds (or None if not present).
 def _retry_after_from(resp: httpx.Response) -> float | None:
     try:
         err = resp.json().get("error", {})
@@ -52,7 +52,7 @@ def _retry_after_from(resp: httpx.Response) -> float | None:
     m = re.search(r"retry in ([0-9hms.]+?)\.?\s*(?:\n|$)", err.get("message", ""))
     return parse_duration(m.group(1)) if m else None
 
-
+#post to Gemini API, raising GeminiError on non-200 responses and returning the JSON response on success.
 async def _post(client: httpx.AsyncClient, model: str, method: str, body: dict, api_key: str,
                 timeout: float | None = None):
     kwargs = {"timeout": timeout} if timeout is not None else {}
@@ -70,7 +70,7 @@ async def _post(client: httpx.AsyncClient, model: str, method: str, body: dict, 
         raise GeminiError(resp.status_code, msg, _retry_after_from(resp))
     return resp.json()
 
-
+# Embed a query using the Gemini API.And return the embedding vector (or None on failure).
 async def embed_query(client: httpx.AsyncClient, text: str, api_key: str) -> list[float] | None:
     data = await _post(
         client,
@@ -85,7 +85,7 @@ async def embed_query(client: httpx.AsyncClient, text: str, api_key: str) -> lis
     )
     return (data.get("embedding") or {}).get("values")
 
-
+# Generate a response using the Gemini API, trying multiple models in order.and returning the first successful response. Raises GeminiError if all models fail.
 async def generate(client: httpx.AsyncClient, prompt: str, models: list[str], api_key: str) -> str:
     """Try each model in order; on quota/unknown-model errors move to the next one."""
     last_quota: GeminiError | None = None
